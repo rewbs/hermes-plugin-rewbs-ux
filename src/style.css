@@ -1,0 +1,90 @@
+.workflow-chat-split {
+  display: contents;
+}
+
+/* The top pair takes all remaining height. Keep the lower sections independently
+   scrollable, with an outer scroll only when even the headers won't fit. */
+.portal-sidebar-sections[data-custom-layout='true'] {
+  /* Leave room for the disclosure and one complete two-line row, even at the split limits. */
+  --workflow-caption: calc(var(--portal-sidebar-label-top) + var(--portal-sidebar-label-line) + var(--portal-sidebar-label-bottom));
+  --workflow-section-min: calc(var(--workflow-caption) + 3.375rem - 2 * var(--portal-row-trim, 0px));
+  --workflow-divider: 1rem;
+  --workflow-split-min: calc(2 * var(--workflow-section-min) + var(--workflow-divider));
+  overflow-y: auto;
+  padding-inline: var(--portal-sidebar-machine-pad);
+  margin-inline: calc(-1 * var(--portal-sidebar-machine-pad));
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--portal-sidebar-section-gap);
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > .portal-section[data-open='true'] {
+  flex: 1 0 0;
+  min-height: var(--workflow-section-min);
+  max-height: none;
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split[data-split='true'] {
+  flex-basis: var(--workflow-split-min);
+  min-height: var(--workflow-split-min);
+  gap: 0;
+}
+
+.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] {
+  flex-grow: var(--portal-pinned-percent);
+}
+
+.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='active-section'][data-open='true'] {
+  flex-grow: calc(100 - var(--portal-pinned-percent));
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] .portal-section[data-open='false'] {
+  flex: none;
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-open='true'] {
+  flex: 0 1 auto;
+  min-height: var(--workflow-section-min);
+  max-height: 18%;
+}
+
+/* The sticky machine heading must leave one agent reachable below it. Card geometry
+   follows Sidebar view, which is independent of the list spacing preference. */
+.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-slot='agent-section'][data-open='true'] {
+  min-height: calc(var(--workflow-caption) + var(--portal-sidebar-machine-head) +
+    2 * var(--portal-sidebar-machine-pad) + var(--portal-sidebar-agent-avatar) +
+    2 * var(--portal-sidebar-agent-pad-block) + 0.5rem);
+  flex-basis: 25%;
+  max-height: 25%;
+}
+
+.workflow-chat-divider {
+  display: grid;
+  flex: none;
+  height: var(--workflow-divider);
+  place-items: center;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.workflow-chat-divider::after {
+  width: 2.5rem;
+  height: 0.1875rem;
+  border-radius: var(--portal-radius-control);
+  background: var(--portal-sidebar-label);
+  opacity: 0.45;
+  content: '';
+}
+
+.workflow-chat-divider:is(:hover, :focus-visible, :active)::after {
+  background: var(--portal-text-brand);
+  opacity: 1;
+}
+
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > [data-slot='active-section'][data-open='true'] { flex-grow: calc(100 - var(--portal-pinned-percent)); }
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] { flex-grow: var(--portal-pinned-percent); }
