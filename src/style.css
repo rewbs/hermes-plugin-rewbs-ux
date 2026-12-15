@@ -2,7 +2,7 @@
   display: contents;
 }
 
-/* The top pair takes all remaining height. Keep the lower sections independently
+/* The chat lists take all remaining height. Keep the lower sections independently
    scrollable, with an outer scroll only when even the headers won't fit. */
 .portal-sidebar-sections[data-custom-layout='true'] {
   /* Leave room for the disclosure and one complete two-line row, even at the split limits. */
@@ -15,9 +15,10 @@
   margin-inline: calc(-1 * var(--portal-sidebar-machine-pad));
 }
 
-.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split {
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split {
   display: flex;
   flex: 1 0 auto;
+  min-width: 0;
   flex-direction: column;
   gap: var(--portal-sidebar-section-gap);
 }
@@ -28,18 +29,23 @@
   max-height: none;
 }
 
-.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split[data-split='true'] {
-  flex-basis: var(--workflow-split-min);
-  min-height: var(--workflow-split-min);
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true'] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(var(--workflow-section-min), var(--workflow-top))
+    var(--workflow-divider) minmax(var(--workflow-bottom-min), var(--workflow-bottom));
+  --workflow-bottom-min: var(--workflow-section-min);
+  flex-basis: calc(var(--workflow-section-min) + var(--workflow-divider) + var(--workflow-bottom-min));
+  min-height: 0;
   gap: 0;
 }
 
-.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] {
-  flex-grow: var(--portal-pinned-percent);
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true']:has(> [data-split='true']) {
+  --workflow-bottom-min: var(--workflow-split-min);
 }
 
-.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='active-section'][data-open='true'] {
-  flex-grow: calc(100 - var(--portal-pinned-percent));
+.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true']:has([data-slot='working-section'][data-open='false']) {
+  --workflow-bottom-min: calc(var(--workflow-section-min) + var(--portal-sidebar-section-gap) + var(--workflow-caption));
 }
 
 .portal-sidebar-sections[data-custom-layout='true'] .portal-section[data-open='false'] {
@@ -85,6 +91,3 @@
   background: var(--portal-text-brand);
   opacity: 1;
 }
-
-.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > [data-slot='active-section'][data-open='true'] { flex-grow: calc(100 - var(--portal-pinned-percent)); }
-.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] { flex-grow: var(--portal-pinned-percent); }

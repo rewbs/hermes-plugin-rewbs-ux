@@ -172,7 +172,8 @@ export function sidebar(ctx, onOwnerChange) {
   const agents = preference(ctx, 'agentsOpen', true)
   const active = preference(ctx, 'activeOpen', true)
   const working = preference(ctx, 'workingOpen', true)
-  const ratio = preference(ctx, 'pinnedPercent', 50)
+  const pinnedRatio = preference(ctx, 'pinnedPercent', 50)
+  const activeRatio = preference(ctx, 'activePercent', 50)
   const clock = atom(0)
   if (onOwnerChange) {
     ctx.onDispose(onOwnerChange((from, to) => {
@@ -202,9 +203,11 @@ export function sidebar(ctx, onOwnerChange) {
   function Layout({pinned, pinnedOpen, pinnedCount, sections, settled}) {
     const { t, locale } = useI18n()
     const copy = words(locale)
-    const activeOpen = useValue(active)
     const current = sections.get('active')
     const earlier = sections.get('earlier')
+    const running = sections.get('working')
+    const showActive = useValue(active) && Boolean(current || earlier)
+    const showWorking = useValue(working) && Boolean(running)
     const expiry = nextExpiry(current?.items || [])
     useEffect(() => {
       if (!Number.isFinite(expiry)) return
@@ -213,11 +216,14 @@ export function sidebar(ctx, onOwnerChange) {
     }, [expiry])
     return <>
       <style>{styles}</style>
-      <ChatSplit label={`${t.sidebar.pinned} / ${copy.active}`} pinned={pinned} ratio={ratio}
-        split={Boolean(pinnedCount && pinnedOpen && activeOpen && (current || earlier))}>
-        <Section name="active" label={copy.active} store={active} bucket={current} backlog={earlier} empty={settled}/>
+      <ChatSplit label={`${t.sidebar.pinned} / ${copy.active}`} top={pinned} ratio={pinnedRatio}
+        split={Boolean(pinnedCount && pinnedOpen && showActive)}>
+        <ChatSplit label={`${copy.active} / ${t.sidebar.filter.working}`} ratio={activeRatio}
+          split={showActive && showWorking}
+          top={<Section name="active" label={copy.active} store={active} bucket={current} backlog={earlier} empty={settled}/>}>
+          <Section name="working" label={t.sidebar.filter.working} store={working} bucket={running}/>
+        </ChatSplit>
       </ChatSplit>
-      <Section name="working" label={t.sidebar.filter.working} store={working} bucket={sections.get('working')}/>
     </>
   }
   return computed([enabled, owners, agents, clock], (on, selected, agentsOpen) => ({

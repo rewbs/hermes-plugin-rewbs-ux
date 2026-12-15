@@ -5,7 +5,7 @@ const clamp = (percent: number) => Math.max(10, Math.min(90, Math.round(percent)
 
 // Keep the list elements stable during a drag. Only the split previews the new ratio;
 // storage and any other windows get a single update on release.
-export function ChatSplit({ children, label, pinned, split, ratio }) {
+export function ChatSplit({ children, label, top, split, ratio }) {
   const saved = useValue(ratio)
   const [preview, setPreview] = useState<number | null>(null)
   const drag = useRef<{ id: number; top: number; height: number } | null>(null)
@@ -16,7 +16,7 @@ export function ChatSplit({ children, label, pinned, split, ratio }) {
     setPreview(null)
   }
 
-  // The last active chat can start working mid-drag, removing the capture target.
+  // Either list can empty mid-drag, removing the capture target.
   useEffect(() => {
     if (!split) {
       cancel()
@@ -27,9 +27,9 @@ export function ChatSplit({ children, label, pinned, split, ratio }) {
     <div
       className="workflow-chat-split"
       data-split={split}
-      style={{ '--portal-pinned-percent': percent } as CSSProperties}
+      style={{ '--workflow-top': `${percent}fr`, '--workflow-bottom': `${100 - percent}fr` } as CSSProperties}
     >
-      {pinned}
+      {top}
       {split && (
         <div
           aria-label={label}
@@ -41,7 +41,7 @@ export function ChatSplit({ children, label, pinned, split, ratio }) {
           className="workflow-chat-divider"
           onDoubleClick={() => ratio.set(50)}
           onKeyDown={event => {
-            const steps: Record<string, number> = { ArrowDown: saved + 5, ArrowUp: saved - 5, End: 90, Home: 10 }
+            const steps: Record<string, number> = { ArrowDown: saved + 5, ArrowUp: saved - 5, End: 90, Home: 10, Delete: 50 }
             if (Object.hasOwn(steps, event.key)) {
               event.preventDefault()
               event.stopPropagation()
