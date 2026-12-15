@@ -127,6 +127,22 @@ it("stays off by default", () => {
   expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
 });
 
+it.each([true, false])("leaves one Pinned divider and honors the native eye (grouped: %s)", grouped => {
+  renderSidebar(grouped);
+  const pins = screen.getByRole("region", { name: "Pinned" });
+  const detail = () => pins.querySelector('[data-slot="session-subline"]');
+  expect(Boolean(within(pins).queryByTestId("portal-pinned-resize"))).toBe(!grouped);
+  expect(Boolean(screen.queryByRole("separator", { name: "Pinned / Your turn" }))).toBe(grouped);
+  const eye = within(pins).getByTestId("portal-pinned-details-toggle");
+  expect(detail()).toBeTruthy();
+  fireEvent.click(eye);
+  expect(detail()).toBeNull();
+  expect(titlesIn("Pinned")).toEqual(["Pinned plan"]);
+  if (grouped) expect(screen.getByRole("region", { name: "Working" }).querySelector('[data-slot="session-subline"]')).toBeTruthy();
+  fireEvent.click(eye);
+  expect(detail()).toBeTruthy();
+});
+
 // A chat waiting on an answer needs you, so it is Your turn, never Working; a pinned one keeps its
 // place while it runs; a chat you did not start yourself stays under its agent.
 it("moves your chats to Your turn, or to Working while a turn runs, and out of their agent", () => {
@@ -280,6 +296,42 @@ it("resizes Pinned independently and removes the divider when either section fol
   expect(Number(divider()!.getAttribute("aria-valuenow"))).toBeGreaterThan(start);
   fireEvent.doubleClick(divider()!);
   expect(Number(divider()!.getAttribute("aria-valuenow"))).toBe(start);
+});
+
+it("remembers the Working split independently and hides it when either side folds or empties", () => {
+  data.set("pinnedPercent", 35);
+  renderSidebar();
+  const divider = () => screen.queryByRole("separator", { name: "Your turn / Working" });
+  fireEvent.keyDown(divider()!, { key: "ArrowUp" });
+  expect(data.get("activePercent", null)).toBe(45);
+  expect(screen.getByRole("separator", { name: "Pinned / Your turn" }).getAttribute("aria-valuenow")).toBe("35");
+  for (const name of ["Working", "Your turn"]) {
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(divider()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name }));
+    expect(divider()!.getAttribute("aria-valuenow")).toBe("45");
+  }
+  fireEvent.doubleClick(divider()!);
+  expect(data.get("activePercent", null)).toBe(50);
+  fireEvent.keyDown(divider()!, { key: "Home" });
+  expect(data.get("activePercent", null)).toBe(10);
+  fireEvent.keyDown(divider()!, { key: "Delete" });
+  expect(data.get("activePercent", null)).toBe(50);
+  expect(data.get("pinnedPercent", null)).toBe(35);
+  act(() => clearAllSessionStates());
+  expect(divider()).toBeNull();
+});
+
+it("offers the Working split with only Earlier and no pins", () => {
+  $sessions.set([
+    makeSessionInfo({ id: "past", source: "cli", last_active: 1, started_at: 1 }),
+    makeSessionInfo({ id: "busy", source: "cli" }),
+  ]);
+  renderSidebar();
+  expect(screen.getByRole("button", { name: "Earlier", expanded: false })).toBeTruthy();
+  expect(screen.getByRole("separator", { name: "Your turn / Working" })).toBeTruthy();
+  act(() => $sessions.set($sessions.get().filter(row => row.id === "busy")));
+  expect(screen.queryByRole("separator", { name: "Your turn / Working" })).toBeNull();
 });
 
 it("keeps one reachable copy in Your turn and neither copy under the agents", () => {

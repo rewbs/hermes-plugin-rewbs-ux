@@ -270,7 +270,7 @@ import { useEffect, useRef, useState } from "react";
 const { useValue } = sdk;
 import { jsx, jsxs } from "react/jsx-runtime";
 var clamp = (percent) => Math.max(10, Math.min(90, Math.round(percent)));
-function ChatSplit({ children, label, pinned, split, ratio }) {
+function ChatSplit({ children, label, top, split, ratio }) {
   const saved = useValue(ratio);
   const [preview, setPreview] = useState(null);
   const drag = useRef(null);
@@ -289,9 +289,9 @@ function ChatSplit({ children, label, pinned, split, ratio }) {
     {
       className: "workflow-chat-split",
       "data-split": split,
-      style: { "--portal-pinned-percent": percent },
+      style: { "--workflow-top": `${percent}fr`, "--workflow-bottom": `${100 - percent}fr` },
       children: [
-        pinned,
+        top,
         split && /* @__PURE__ */ jsx(
           "div",
           {
@@ -304,7 +304,7 @@ function ChatSplit({ children, label, pinned, split, ratio }) {
             className: "workflow-chat-divider",
             onDoubleClick: () => ratio.set(50),
             onKeyDown: (event) => {
-              const steps = { ArrowDown: saved + 5, ArrowUp: saved - 5, End: 90, Home: 10 };
+              const steps = { ArrowDown: saved + 5, ArrowUp: saved - 5, End: 90, Home: 10, Delete: 50 };
               if (Object.hasOwn(steps, event.key)) {
                 event.preventDefault();
                 event.stopPropagation();
@@ -318,10 +318,10 @@ function ChatSplit({ children, label, pinned, split, ratio }) {
                 return;
               }
               const handle = event.currentTarget;
-              const { top, height } = handle.parentElement.getBoundingClientRect();
+              const { top: top2, height } = handle.parentElement.getBoundingClientRect();
               const bar = handle.getBoundingClientRect();
               handle.setPointerCapture(event.pointerId);
-              drag.current = { id: event.pointerId, top: top + event.clientY - bar.top, height: height - bar.height };
+              drag.current = { id: event.pointerId, top: top2 + event.clientY - bar.top, height: height - bar.height };
             },
             onPointerMove: (event) => {
               const start = drag.current;
@@ -346,7 +346,7 @@ function ChatSplit({ children, label, pinned, split, ratio }) {
 }
 
 // src/style.css
-var style_default = ".workflow-chat-split {\n  display: contents;\n}\n\n/* The top pair takes all remaining height. Keep the lower sections independently\n   scrollable, with an outer scroll only when even the headers won't fit. */\n.portal-sidebar-sections[data-custom-layout='true'] {\n  /* Leave room for the disclosure and one complete two-line row, even at the split limits. */\n  --workflow-caption: calc(var(--portal-sidebar-label-top) + var(--portal-sidebar-label-line) + var(--portal-sidebar-label-bottom));\n  --workflow-section-min: calc(var(--workflow-caption) + 3.375rem - 2 * var(--portal-row-trim, 0px));\n  --workflow-divider: 1rem;\n  --workflow-split-min: calc(2 * var(--workflow-section-min) + var(--workflow-divider));\n  overflow-y: auto;\n  padding-inline: var(--portal-sidebar-machine-pad);\n  margin-inline: calc(-1 * var(--portal-sidebar-machine-pad));\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split {\n  display: flex;\n  flex: 1 0 auto;\n  flex-direction: column;\n  gap: var(--portal-sidebar-section-gap);\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > .portal-section[data-open='true'] {\n  flex: 1 0 0;\n  min-height: var(--workflow-section-min);\n  max-height: none;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] > .workflow-chat-split[data-split='true'] {\n  flex-basis: var(--workflow-split-min);\n  min-height: var(--workflow-split-min);\n  gap: 0;\n}\n\n.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] {\n  flex-grow: var(--portal-pinned-percent);\n}\n\n.portal-sidebar .workflow-chat-split[data-split='true'] > [data-slot='active-section'][data-open='true'] {\n  flex-grow: calc(100 - var(--portal-pinned-percent));\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .portal-section[data-open='false'] {\n  flex: none;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-open='true'] {\n  flex: 0 1 auto;\n  min-height: var(--workflow-section-min);\n  max-height: 18%;\n}\n\n/* The sticky machine heading must leave one agent reachable below it. Card geometry\n   follows Sidebar view, which is independent of the list spacing preference. */\n.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-slot='agent-section'][data-open='true'] {\n  min-height: calc(var(--workflow-caption) + var(--portal-sidebar-machine-head) +\n    2 * var(--portal-sidebar-machine-pad) + var(--portal-sidebar-agent-avatar) +\n    2 * var(--portal-sidebar-agent-pad-block) + 0.5rem);\n  flex-basis: 25%;\n  max-height: 25%;\n}\n\n.workflow-chat-divider {\n  display: grid;\n  flex: none;\n  height: var(--workflow-divider);\n  place-items: center;\n  cursor: row-resize;\n  touch-action: none;\n  user-select: none;\n}\n\n.workflow-chat-divider::after {\n  width: 2.5rem;\n  height: 0.1875rem;\n  border-radius: var(--portal-radius-control);\n  background: var(--portal-sidebar-label);\n  opacity: 0.45;\n  content: '';\n}\n\n.workflow-chat-divider:is(:hover, :focus-visible, :active)::after {\n  background: var(--portal-text-brand);\n  opacity: 1;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > [data-slot='active-section'][data-open='true'] { flex-grow: calc(100 - var(--portal-pinned-percent)); }\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true'] > [data-slot='pinned-section'][data-open='true'] { flex-grow: var(--portal-pinned-percent); }\n";
+var style_default = ".workflow-chat-split {\n  display: contents;\n}\n\n/* The chat lists take all remaining height. Keep the lower sections independently\n   scrollable, with an outer scroll only when even the headers won't fit. */\n.portal-sidebar-sections[data-custom-layout='true'] {\n  /* Leave room for the disclosure and one complete two-line row, even at the split limits. */\n  --workflow-caption: calc(var(--portal-sidebar-label-top) + var(--portal-sidebar-label-line) + var(--portal-sidebar-label-bottom));\n  --workflow-section-min: calc(var(--workflow-caption) + 3.375rem - 2 * var(--portal-row-trim, 0px));\n  --workflow-divider: 1rem;\n  --workflow-split-min: calc(2 * var(--workflow-section-min) + var(--workflow-divider));\n  overflow-y: auto;\n  padding-inline: var(--portal-sidebar-machine-pad);\n  margin-inline: calc(-1 * var(--portal-sidebar-machine-pad));\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split {\n  display: flex;\n  flex: 1 0 auto;\n  min-width: 0;\n  flex-direction: column;\n  gap: var(--portal-sidebar-section-gap);\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split > .portal-section[data-open='true'] {\n  flex: 1 0 0;\n  min-height: var(--workflow-section-min);\n  max-height: none;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true'] {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: minmax(var(--workflow-section-min), var(--workflow-top))\n    var(--workflow-divider) minmax(var(--workflow-bottom-min), var(--workflow-bottom));\n  --workflow-bottom-min: var(--workflow-section-min);\n  flex-basis: calc(var(--workflow-section-min) + var(--workflow-divider) + var(--workflow-bottom-min));\n  min-height: 0;\n  gap: 0;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true']:has(> [data-split='true']) {\n  --workflow-bottom-min: var(--workflow-split-min);\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .workflow-chat-split[data-split='true']:has([data-slot='working-section'][data-open='false']) {\n  --workflow-bottom-min: calc(var(--workflow-section-min) + var(--portal-sidebar-section-gap) + var(--workflow-caption));\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] .portal-section[data-open='false'] {\n  flex: none;\n}\n\n.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-open='true'] {\n  flex: 0 1 auto;\n  min-height: var(--workflow-section-min);\n  max-height: 18%;\n}\n\n/* The sticky machine heading must leave one agent reachable below it. Card geometry\n   follows Sidebar view, which is independent of the list spacing preference. */\n.portal-sidebar-sections[data-custom-layout='true'] > .portal-section[data-slot='agent-section'][data-open='true'] {\n  min-height: calc(var(--workflow-caption) + var(--portal-sidebar-machine-head) +\n    2 * var(--portal-sidebar-machine-pad) + var(--portal-sidebar-agent-avatar) +\n    2 * var(--portal-sidebar-agent-pad-block) + 0.5rem);\n  flex-basis: 25%;\n  max-height: 25%;\n}\n\n.workflow-chat-divider {\n  display: grid;\n  flex: none;\n  height: var(--workflow-divider);\n  place-items: center;\n  cursor: row-resize;\n  touch-action: none;\n  user-select: none;\n}\n\n.workflow-chat-divider::after {\n  width: 2.5rem;\n  height: 0.1875rem;\n  border-radius: var(--portal-radius-control);\n  background: var(--portal-sidebar-label);\n  opacity: 0.45;\n  content: '';\n}\n\n.workflow-chat-divider:is(:hover, :focus-visible, :active)::after {\n  background: var(--portal-text-brand);\n  opacity: 1;\n}\n";
 
 // src/detail.css
 var detail_default = ".workflow-session-project {\n  display: inline-flex;\n  min-width: 0;\n  min-height: calc(1.125rem - var(--portal-row-trim, 0px) / 2);\n  align-items: center;\n  gap: 0.25rem;\n  padding-inline: 0.3125rem 0.375rem;\n  border-radius: var(--portal-radius-control);\n  background: color-mix(in srgb, var(--portal-project-color, transparent) 14%, transparent);\n  color: var(--portal-sidebar-meta);\n  font-size: var(--portal-type-micro-size);\n  font-weight: var(--portal-weight-medium);\n  line-height: 1;\n}\n\n.workflow-session-project .portal-project-icon {\n  color: var(--portal-project-color, var(--portal-text-secondary));\n}\n\n/* No project: a dashed square where the project's icon would be. */\n.workflow-session-project-none {\n  flex-shrink: 0;\n  width: 0.6875rem;\n  height: 0.6875rem;\n  border: 1px dashed currentColor;\n  border-radius: var(--portal-radius-chip);\n}\n\n.workflow-session-project-name {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.workflow-session-agent {\n  display: inline-flex;\n  flex-shrink: 0;\n  align-items: center;\n  gap: 0.25rem;\n  margin-inline-start: auto;\n  color: var(--portal-sidebar-meta);\n  font-size: var(--portal-type-micro-size);\n}\n";
@@ -495,7 +495,8 @@ function sidebar(ctx, onOwnerChange) {
   const agents = preference(ctx, "agentsOpen", true);
   const active = preference(ctx, "activeOpen", true);
   const working = preference(ctx, "workingOpen", true);
-  const ratio = preference(ctx, "pinnedPercent", 50);
+  const pinnedRatio = preference(ctx, "pinnedPercent", 50);
+  const activeRatio = preference(ctx, "activePercent", 50);
   const clock = atom(0);
   if (onOwnerChange) {
     ctx.onDispose(onOwnerChange((from, to) => {
@@ -525,9 +526,11 @@ function sidebar(ctx, onOwnerChange) {
   function Layout({ pinned, pinnedOpen, pinnedCount, sections, settled }) {
     const { t, locale } = useI18n();
     const copy2 = words(locale);
-    const activeOpen = useValue2(active);
     const current = sections.get("active");
     const earlier = sections.get("earlier");
+    const running = sections.get("working");
+    const showActive = useValue2(active) && Boolean(current || earlier);
+    const showWorking = useValue2(working) && Boolean(running);
     const expiry = nextExpiry(current?.items || []);
     useEffect2(() => {
       if (!Number.isFinite(expiry)) return;
@@ -540,13 +543,21 @@ function sidebar(ctx, onOwnerChange) {
         ChatSplit,
         {
           label: `${t.sidebar.pinned} / ${copy2.active}`,
-          pinned,
-          ratio,
-          split: Boolean(pinnedCount && pinnedOpen && activeOpen && (current || earlier)),
-          children: /* @__PURE__ */ jsx2(Section, { name: "active", label: copy2.active, store: active, bucket: current, backlog: earlier, empty: settled })
+          top: pinned,
+          ratio: pinnedRatio,
+          split: Boolean(pinnedCount && pinnedOpen && showActive),
+          children: /* @__PURE__ */ jsx2(
+            ChatSplit,
+            {
+              label: `${copy2.active} / ${t.sidebar.filter.working}`,
+              ratio: activeRatio,
+              split: showActive && showWorking,
+              top: /* @__PURE__ */ jsx2(Section, { name: "active", label: copy2.active, store: active, bucket: current, backlog: earlier, empty: settled }),
+              children: /* @__PURE__ */ jsx2(Section, { name: "working", label: t.sidebar.filter.working, store: working, bucket: running })
+            }
+          )
         }
-      ),
-      /* @__PURE__ */ jsx2(Section, { name: "working", label: t.sidebar.filter.working, store: working, bucket: sections.get("working") })
+      )
     ] });
   }
   return computed([enabled, owners, agents, clock], (on, selected, agentsOpen) => ({
