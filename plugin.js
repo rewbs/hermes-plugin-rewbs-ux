@@ -2,7 +2,7 @@
 import * as sdk from "@hermes/plugin-sdk";
 
 // src/sidebar.tsx
-import { useLayoutEffect, useState as useState2 } from "react";
+import { useEffect as useEffect2, useLayoutEffect, useState as useState2 } from "react";
 const {
   AgentOrb,
   Button,
@@ -27,9 +27,9 @@ const {
 // src/model.mjs
 var localSources = /* @__PURE__ */ new Set(["acp", "cli", "desktop", "gui", "local", "tui"]);
 var lifetime = 3 * 24 * 60 * 60 * 1e3;
-function group(row, now) {
+function group(row, now, waits = false) {
   if (!localSources.has(row.source)) return void 0;
-  if (row.running) return "working";
+  if (row.running && (row.state !== "background" || waits)) return "working";
   return row.state !== "needs-input" && row.lastActiveMs + lifetime <= now ? "earlier" : "active";
 }
 function nextExpiry(items) {
@@ -62,6 +62,53 @@ function toggleOwner(selected, device, members, key) {
     next.add(key);
   }
   return [...next];
+}
+
+// src/jobs.ts
+const { host } = sdk;
+var pollMs = 1e4;
+var retryMs = 6e4;
+var chatKey = (row) => JSON.stringify([row.connectionId, row.profile, row.sessionId]);
+function waitingChats(onChange) {
+  let waiting = /* @__PURE__ */ new Set();
+  const retryAt = /* @__PURE__ */ new Map();
+  async function ask(rows) {
+    const { connectionId, profile } = rows[0];
+    const owner = JSON.stringify([connectionId, profile]);
+    if ((retryAt.get(owner) ?? 0) > Date.now()) return [];
+    try {
+      const route = { connectionId: connectionId || "local", mode: connectionId ? "remote" : "local", profile, targetProfile: profile };
+      const { chats } = await host.requestProfile(route, "plugin.hermes-workflow.jobs");
+      return rows.filter((row) => chats.includes(row.sessionId)).map(chatKey);
+    } catch {
+      retryAt.set(owner, Date.now() + retryMs);
+      return [];
+    }
+  }
+  return {
+    has: (row) => waiting.has(chatKey(row)),
+    /** Keep the answer fresh for the chats that only have a script running. Returns a stop function. */
+    watch(rows) {
+      let stopped = false;
+      const owners = /* @__PURE__ */ new Map();
+      for (const row of rows) {
+        const owner = JSON.stringify([row.connectionId, row.profile]);
+        owners.set(owner, [...owners.get(owner) ?? [], row]);
+      }
+      const poll = async () => {
+        const next = new Set((await Promise.all([...owners.values()].map(ask))).flat());
+        if (stopped || next.size === waiting.size && [...next].every((key) => waiting.has(key))) return;
+        waiting = next;
+        onChange();
+      };
+      void poll();
+      const timer = setInterval(poll, pollMs);
+      return () => {
+        stopped = true;
+        clearInterval(timer);
+      };
+    }
+  };
 }
 
 // src/copy.mjs
@@ -356,7 +403,6 @@ import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 var keepOpen = (event) => event.preventDefault();
 var toggle = (store) => store.set(!store.get());
 var workingExitMs = 3e3;
-var chatKey = (row) => JSON.stringify([row.connectionId, row.profile, row.sessionId]);
 function OwnerFilter({ agents, owners }) {
   const { t } = useI18n();
   const copy2 = words(useI18n().locale);
@@ -501,6 +547,7 @@ function sidebar(ctx, onOwnerChange) {
   const activeRatio = preference(ctx, "activePercent", 50);
   const clock = atom(0);
   let workingUntil = /* @__PURE__ */ new Map();
+  const waiting = waitingChats(() => clock.set(Date.now()));
   if (onOwnerChange) {
     ctx.onDispose(onOwnerChange((from, to) => {
       const selected = owners.get();
@@ -542,7 +589,7 @@ function sidebar(ctx, onOwnerChange) {
       let wake = expiry;
       for (const row of running?.items ?? []) {
         const key = chatKey(row);
-        if (row.running) {
+        if (group(row, now, waiting.has(row)) === "working") {
           next.set(key, Infinity);
           continue;
         }
@@ -555,6 +602,9 @@ function sidebar(ctx, onOwnerChange) {
       const timeout = setTimeout(() => clock.set(Date.now()), Math.min(2147483647, Math.max(1, wake - now)));
       return () => clearTimeout(timeout);
     }, [expiry, running?.items]);
+    const scripts = [...sections.values()].flatMap((section) => section.items).filter((row) => row.state === "background");
+    const scriptKey = scripts.map(chatKey).sort().join();
+    useEffect2(() => scriptKey ? waiting.watch(scripts) : void 0, [scriptKey]);
     return /* @__PURE__ */ jsxs2(Fragment, { children: [
       /* @__PURE__ */ jsx2("style", { children: style_default }),
       /* @__PURE__ */ jsx2(
@@ -588,8 +638,8 @@ function sidebar(ctx, onOwnerChange) {
     resetFilter: () => owners.set([]),
     group: on ? (row) => {
       const now = Date.now();
-      const section = group(row, now);
-      if (!workingUntil.size || !section || row.running || row.state === "needs-input") return section;
+      const section = group(row, now, waiting.has(row));
+      if (!workingUntil.size || !section || section === "working" || row.state === "needs-input") return section;
       return (workingUntil.get(chatKey(row)) ?? 0) > now ? "working" : section;
     } : void 0,
     render: Layout,

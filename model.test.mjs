@@ -11,7 +11,10 @@ test('only personal chat sources move, and live prompts never expire', () => {
   assert.equal(group(row, cutoff), 'earlier')
   const waiting = {...row, state:'needs-input', lastActiveMs:1}
   assert.equal(group(waiting, cutoff), 'active')
-  assert.equal(group({...row, running:true}, cutoff), 'working')
+  for (const state of ['working','stalled','delegating']) assert.equal(group({...row, state, running:true}, cutoff), 'working')
+  assert.equal(group({...row, state:'background', running:true}, cutoff-1), 'active')
+  assert.equal(group({...row, state:'background', running:true}, cutoff, true), 'working')
+  assert.equal(group({...row, state:'needs-input'}, cutoff, true), 'active')
   assert.equal(nextExpiry([row,waiting]), cutoff)
   assert.equal(nextExpiry([waiting]), Infinity)
 })

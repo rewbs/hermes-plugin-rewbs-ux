@@ -19,10 +19,12 @@ import { $portalAgentProjects } from "@/store/portal-projects";
 import { $profiles } from "@/store/profile";
 import { $sessions, $sessionsLoading, setSelectedStoredSessionId } from "@/store/session";
 import { $sessionStates, clearAllSessionStates } from "@/store/session-states";
+import { $backgroundStatusBySession } from "@/store/composer-status";
 import { COMPOSER_AREAS, type ComposerFollowUpContribution } from "@/app/chat/composer/contrib";
 import { registry } from "@/contrib/registry";
 import { createPluginContext } from "@/contrib/plugin";
 import { archiveShortcut } from "@/app/chat/sidebar/sidebar-actions";
+import { host } from "@/sdk";
 import plugin from "./plugin.js";
 const disposers: Array<() => void> = [];
 const ctx = createPluginContext(plugin.id, (fn) => disposers.push(fn));
@@ -74,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearAllSessionStates();
+  $backgroundStatusBySession.set({});
   setSelectedStoredSessionId(null);
   $portalAgentProjects.set({});
   $fleetRoster.set(null);
@@ -252,6 +255,80 @@ it("tracks exits independently and immediately surfaces a request during the gra
     update(true, true);
     expect(titlesIn("Your turn")).toContain("Idle plan");
     expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// The agent half answers which chats are waiting; every other script is just something left running.
+function scriptChat(answer: () => Promise<{ chats: string[] }>) {
+  const recent = { last_active: Date.now() / SECOND, message_count: 2 };
+  $sessions.set($sessions.get().map((row) => (row.id === "busy" ? { ...row, ...recent } : row)));
+  $backgroundStatusBySession.set({
+    b: [{ id: "p1", state: "running", title: "script", type: "background" }],
+  });
+  const ask = vi.spyOn(host, "requestProfile").mockImplementation(answer as never);
+  disposers.push(() => ask.mockRestore());
+  renderSidebar();
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const setBusy = (busy: boolean) => act(() => {
+    $sessionStates.set({ ...$sessionStates.get(), b: { ...createClientSessionState("busy"), busy } });
+  });
+  return { ask, setBusy, wait };
+}
+
+it("returns a chat to Your turn when it only left a script running", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, setBusy, wait } = scriptChat(async () => ({ chats: ["another chat"] }));
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+    expect(ask).not.toHaveBeenCalled();
+    setBusy(false);
+    await wait(3 * SECOND);
+    expect(titlesIn("Your turn")).toContain("Busy plan");
+    expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+    expect(screen.getAllByText("Busy plan")).toHaveLength(1);
+    setBusy(true);
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a chat in Working while its agent waits for a job, and not after", async () => {
+  vi.useFakeTimers();
+  try {
+    let chats = ["busy"];
+    const { ask, setBusy, wait } = scriptChat(async () => ({ chats }));
+    setBusy(false);
+    await wait(60 * SECOND);
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+    expect(ask.mock.calls[0]).toEqual([
+      { connectionId: "local", mode: "local", profile: "default", targetProfile: "default" },
+      "plugin.hermes-workflow.jobs",
+    ]);
+    chats = [];
+    await wait(14 * SECOND);
+    expect(titlesIn("Your turn")).toContain("Busy plan");
+    const asked = ask.mock.calls.length;
+    act(() => $backgroundStatusBySession.set({}));
+    await wait(60 * SECOND);
+    expect(ask.mock.calls.length).toBe(asked);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("uses Your turn, and stops asking for a while, when the agent half cannot answer", async () => {
+  vi.useFakeTimers();
+  try {
+    const { ask, setBusy, wait } = scriptChat(async () => {
+      throw new Error("method not found");
+    });
+    setBusy(false);
+    await wait(50 * SECOND);
+    expect(titlesIn("Your turn")).toContain("Busy plan");
+    expect(ask).toHaveBeenCalledTimes(1);
   } finally {
     vi.useRealTimers();
   }

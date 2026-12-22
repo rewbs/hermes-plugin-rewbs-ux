@@ -1,8 +1,9 @@
-import { useLayoutEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from 'react'
 import { AgentOrb, Button, Codicon, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuSeparator,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, FadeScroll, SidebarSectionHeader,
   Tip, atom, computed, icons, useI18n, useKeybindHint, useValue } from '@hermes/plugin-sdk'
 import { agentKey, group, includesOwner, nextExpiry, sidebarDeviceKey, toggleOwner } from './model.mjs'
+import { chatKey, waitingChats } from './jobs'
 import { words } from './copy.mjs'
 import { ChatSplit } from './split'
 import styles from './style.css'
@@ -11,7 +12,6 @@ import detailStyles from './detail.css'
 const keepOpen = event => event.preventDefault()
 const toggle = store => store.set(!store.get())
 const workingExitMs = 3000
-const chatKey = row => JSON.stringify([row.connectionId, row.profile, row.sessionId])
 
 function OwnerFilter({ agents, owners }) {
   const { t } = useI18n()
@@ -179,6 +179,7 @@ export function sidebar(ctx, onOwnerChange) {
   const clock = atom(0)
   // Only committed Working rows can earn a grace period. Grouping itself runs during render.
   let workingUntil = new Map<string, number>()
+  const waiting = waitingChats(() => clock.set(Date.now()))
   if (onOwnerChange) {
     ctx.onDispose(onOwnerChange((from, to) => {
       const selected = owners.get()
@@ -220,11 +221,11 @@ export function sidebar(ctx, onOwnerChange) {
       let wake = expiry
       for (const row of running?.items ?? []) {
         const key = chatKey(row)
-        if (row.running) {
+        if (group(row, now, waiting.has(row)) === 'working') {
           next.set(key, Infinity)
           continue
         }
-        // An idle row only gets here if it was already in Working. Don't extend its deadline.
+        // Any other row only gets here if it was already in Working. Don't extend its deadline.
         const until = Math.min(workingUntil.get(key) ?? now, now + workingExitMs)
         next.set(key, until)
         wake = Math.min(wake, until)
@@ -234,6 +235,9 @@ export function sidebar(ctx, onOwnerChange) {
       const timeout = setTimeout(() => clock.set(Date.now()), Math.min(2147483647, Math.max(1, wake - now)))
       return () => clearTimeout(timeout)
     }, [expiry, running?.items])
+    const scripts = [...sections.values()].flatMap(section => section.items).filter(row => row.state === 'background')
+    const scriptKey = scripts.map(chatKey).sort().join()
+    useEffect(() => (scriptKey ? waiting.watch(scripts) : undefined), [scriptKey])
     return <>
       <style>{styles}</style>
       <ChatSplit label={`${t.sidebar.pinned} / ${copy.active}`} top={pinned} ratio={pinnedRatio}
@@ -256,8 +260,8 @@ export function sidebar(ctx, onOwnerChange) {
     resetFilter: () => owners.set([]),
     group: on ? row => {
       const now = Date.now()
-      const section = group(row, now)
-      if (!workingUntil.size || !section || row.running || row.state === 'needs-input') return section
+      const section = group(row, now, waiting.has(row))
+      if (!workingUntil.size || !section || section === 'working' || row.state === 'needs-input') return section
       return (workingUntil.get(chatKey(row)) ?? 0) > now ? 'working' : section
     } : undefined,
     render: Layout, renderAction: Done, renderDetail: Detail
