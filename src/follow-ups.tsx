@@ -1,4 +1,4 @@
-import { Button, Tip, icons, useI18n } from '@hermes/plugin-sdk'
+import { Button, Kbd, Tip, icons, useI18n } from '@hermes/plugin-sdk'
 import { words } from './copy.mjs'
 const { ArrowUpRight, CornerDownRight, Layers3, MessageQuestion } = icons
 
@@ -42,7 +42,7 @@ export function FollowUpActions({ available, enter, send, shortcuts }) {
             >
               <Icon aria-hidden style={{color: tone}} />
               {copy[id]}
-              {shortcut && <kbd className="font-sans opacity-75" dir="ltr">{shortcut}</kbd>}
+              {shortcut && <Kbd size="sm" variant="ghost" dir="ltr">{shortcut}</Kbd>}
               {id === 'aside' && <span className="opacity-75" dir="ltr">/btw</span>}
             </Button>
           </Tip>

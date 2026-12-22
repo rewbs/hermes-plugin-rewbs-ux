@@ -19,6 +19,8 @@ import { $portalAgentProjects } from "@/store/portal-projects";
 import { $profiles } from "@/store/profile";
 import { $sessions, $sessionsLoading, setSelectedStoredSessionId } from "@/store/session";
 import { $sessionStates, clearAllSessionStates } from "@/store/session-states";
+import { COMPOSER_AREAS, type ComposerFollowUpContribution } from "@/app/chat/composer/contrib";
+import { registry } from "@/contrib/registry";
 import { createPluginContext } from "@/contrib/plugin";
 import { archiveShortcut } from "@/app/chat/sidebar/sidebar-actions";
 import plugin from "./plugin.js";
@@ -82,6 +84,31 @@ afterEach(() => {
     .reverse()
     .forEach((fn) => fn());
   window.localStorage.clear();
+});
+
+it("uses the host keycap only for the shortcuts advertised by the busy composer", () => {
+  loadWorkflow();
+  const contribution = registry.getArea(COMPOSER_AREAS.followUp).find((c) => c.id.endsWith("actions"));
+  const Actions = (contribution!.data as ComposerFollowUpContribution).render;
+  const send = vi.fn();
+  const { container } = render(
+    <RootTooltipProvider>
+      <Actions
+        available={{ steer: false, queue: true, aside: false, interrupt: true }}
+        enter="queue"
+        shortcuts={{ steer: null, queue: "↵", aside: null, interrupt: null }}
+        send={send}
+      />
+    </RootTooltipProvider>,
+  );
+  const keys = container.querySelectorAll('[data-slot="kbd"]');
+  expect(keys).toHaveLength(1);
+  expect(keys[0].textContent).toBe("↵");
+  expect(keys[0].getAttribute("data-variant")).toBe("ghost");
+  const button = keys[0].closest("button")!;
+  expect(button.getAttribute("aria-current")).toBe("true");
+  fireEvent.click(button);
+  expect(send).toHaveBeenCalledWith("queue");
 });
 
 function renderSidebar(attention = true) {
@@ -177,18 +204,57 @@ it("moves your chats to Your turn, or to Working while a turn runs, and out of t
   expect(screen.getAllByText("Busy plan")).toHaveLength(1);
 });
 
-it("returns the focused chat to Your turn immediately despite recent activity", () => {
-  const recent = { is_active: true, last_active: Date.now() / SECOND, message_count: 2 };
-  $sessions.set($sessions.get().map((row) => (row.id === "busy" ? { ...row, ...recent } : row)));
-  setSelectedStoredSessionId("busy");
-  renderSidebar();
-  expect(titlesIn("Working")).toEqual(["Busy plan"]);
+it("keeps a focused chat in Working until three uninterrupted seconds of idle", () => {
+  vi.useFakeTimers();
+  try {
+    const recent = { is_active: true, last_active: Date.now() / SECOND, message_count: 2 };
+    $sessions.set($sessions.get().map((row) => (row.id === "busy" ? { ...row, ...recent } : row)));
+    setSelectedStoredSessionId("busy");
+    renderSidebar();
+    const setBusy = (busy: boolean) => act(() => {
+      $sessionStates.set({ ...$sessionStates.get(), b: { ...createClientSessionState("busy"), busy } });
+    });
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+    setBusy(false);
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+    act(() => vi.advanceTimersByTime(2 * SECOND));
+    setBusy(true);
+    act(() => vi.advanceTimersByTime(SECOND));
+    setBusy(false);
+    act(() => vi.advanceTimersByTime(3 * SECOND - 1));
+    expect(titlesIn("Working")).toEqual(["Busy plan"]);
+    expect(screen.getAllByText("Busy plan")).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(1));
+    expect(titlesIn("Your turn")).toContain("Busy plan");
+    expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
-  act(() => {
-    $sessionStates.set({ ...$sessionStates.get(), b: createClientSessionState("busy") });
-  });
-  expect(titlesIn("Your turn")).toContain("Busy plan");
-  expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+it("tracks exits independently and immediately surfaces a request during the grace period", () => {
+  vi.useFakeTimers();
+  try {
+    renderSidebar();
+    const update = (busy: boolean, needsInput = false) => act(() => {
+      $sessionStates.set({
+        ...$sessionStates.get(),
+        i: { ...createClientSessionState("idle"), busy, needsInput },
+        b: createClientSessionState("busy"),
+      });
+    });
+    update(true);
+    expect(titlesIn("Working").sort()).toEqual(["Busy plan", "Idle plan"]);
+    act(() => vi.advanceTimersByTime(2 * SECOND));
+    update(false);
+    act(() => vi.advanceTimersByTime(SECOND));
+    expect(titlesIn("Working")).toEqual(["Idle plan"]);
+    update(true, true);
+    expect(titlesIn("Your turn")).toContain("Idle plan");
+    expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("folds older chats inside Your turn without burying requests for input", () => {
@@ -318,7 +384,7 @@ it("remembers the Working split independently and hides it when either side fold
   fireEvent.keyDown(divider()!, { key: "Delete" });
   expect(data.get("activePercent", null)).toBe(50);
   expect(data.get("pinnedPercent", null)).toBe(35);
-  act(() => clearAllSessionStates());
+  act(() => $sessions.set($sessions.get().filter(row => row.id !== "busy")));
   expect(divider()).toBeNull();
 });
 

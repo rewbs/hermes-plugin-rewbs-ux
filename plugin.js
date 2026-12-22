@@ -2,7 +2,7 @@
 import * as sdk from "@hermes/plugin-sdk";
 
 // src/sidebar.tsx
-import { useEffect as useEffect2, useState as useState2 } from "react";
+import { useLayoutEffect, useState as useState2 } from "react";
 const {
   AgentOrb,
   Button,
@@ -355,6 +355,8 @@ var detail_default = ".workflow-session-project {\n  display: inline-flex;\n  mi
 import { Fragment, jsx as jsx2, jsxs as jsxs2 } from "react/jsx-runtime";
 var keepOpen = (event) => event.preventDefault();
 var toggle = (store) => store.set(!store.get());
+var workingExitMs = 3e3;
+var chatKey = (row) => JSON.stringify([row.connectionId, row.profile, row.sessionId]);
 function OwnerFilter({ agents, owners }) {
   const { t } = useI18n();
   const copy2 = words(useI18n().locale);
@@ -498,6 +500,7 @@ function sidebar(ctx, onOwnerChange) {
   const pinnedRatio = preference(ctx, "pinnedPercent", 50);
   const activeRatio = preference(ctx, "activePercent", 50);
   const clock = atom(0);
+  let workingUntil = /* @__PURE__ */ new Map();
   if (onOwnerChange) {
     ctx.onDispose(onOwnerChange((from, to) => {
       const selected = owners.get();
@@ -532,11 +535,26 @@ function sidebar(ctx, onOwnerChange) {
     const showActive = useValue2(active) && Boolean(current || earlier);
     const showWorking = useValue2(working) && Boolean(running);
     const expiry = nextExpiry(current?.items || []);
-    useEffect2(() => {
-      if (!Number.isFinite(expiry)) return;
-      const timeout = setTimeout(() => clock.set(Date.now()), Math.min(2147483647, Math.max(1, expiry - Date.now())));
+    useLayoutEffect(() => () => workingUntil.clear(), []);
+    useLayoutEffect(() => {
+      const now = Date.now();
+      const next = /* @__PURE__ */ new Map();
+      let wake = expiry;
+      for (const row of running?.items ?? []) {
+        const key = chatKey(row);
+        if (row.running) {
+          next.set(key, Infinity);
+          continue;
+        }
+        const until = Math.min(workingUntil.get(key) ?? now, now + workingExitMs);
+        next.set(key, until);
+        wake = Math.min(wake, until);
+      }
+      workingUntil = next;
+      if (!Number.isFinite(wake)) return;
+      const timeout = setTimeout(() => clock.set(Date.now()), Math.min(2147483647, Math.max(1, wake - now)));
       return () => clearTimeout(timeout);
-    }, [expiry]);
+    }, [expiry, running?.items]);
     return /* @__PURE__ */ jsxs2(Fragment, { children: [
       /* @__PURE__ */ jsx2("style", { children: style_default }),
       /* @__PURE__ */ jsx2(
@@ -568,7 +586,12 @@ function sidebar(ctx, onOwnerChange) {
     // The first SDK build only accepts plain text, not a roster callback.
     filterLabel: !selected.length ? void 0 : onOwnerChange ? (props) => ownerSummary(selected, props) : words(document.documentElement.lang).owners,
     resetFilter: () => owners.set([]),
-    group: on ? (row) => group(row, Date.now()) : void 0,
+    group: on ? (row) => {
+      const now = Date.now();
+      const section = group(row, now);
+      if (!workingUntil.size || !section || row.running || row.state === "needs-input") return section;
+      return (workingUntil.get(chatKey(row)) ?? 0) > now ? "working" : section;
+    } : void 0,
     render: Layout,
     renderAction: Done,
     renderDetail: Detail
@@ -576,7 +599,7 @@ function sidebar(ctx, onOwnerChange) {
 }
 
 // src/follow-ups.tsx
-const { Button: Button2, Tip: Tip2, icons: icons2, useI18n: useI18n2 } = sdk;
+const { Button: Button2, Kbd, Tip: Tip2, icons: icons2, useI18n: useI18n2 } = sdk;
 import { jsx as jsx3, jsxs as jsxs3 } from "react/jsx-runtime";
 var { ArrowUpRight, CornerDownRight, Layers3, MessageQuestion } = icons2;
 var actions = [
@@ -614,7 +637,7 @@ function FollowUpActions({ available, enter, send, shortcuts }) {
         children: [
           /* @__PURE__ */ jsx3(Icon, { "aria-hidden": true, style: { color: tone } }),
           copy2[id],
-          shortcut && /* @__PURE__ */ jsx3("kbd", { className: "font-sans opacity-75", dir: "ltr", children: shortcut }),
+          shortcut && /* @__PURE__ */ jsx3(Kbd, { size: "sm", variant: "ghost", dir: "ltr", children: shortcut }),
           id === "aside" && /* @__PURE__ */ jsx3("span", { className: "opacity-75", dir: "ltr", children: "/btw" })
         ]
       }
