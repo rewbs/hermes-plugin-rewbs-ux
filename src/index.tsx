@@ -1,6 +1,7 @@
 import * as sdk from '@hermes/plugin-sdk'
 import { sidebar } from './sidebar'
 import { FollowUpActions, FollowUpBadge } from './follow-ups'
+import { NewChatDestination } from './new-chat'
 
 export default {
   id: 'hermes-workflow',
@@ -15,5 +16,9 @@ export default {
       { id: 'actions', area: sdk.COMPOSER_AREAS.followUp, data: { render: FollowUpActions, safeQueue: true } },
       { id: 'delivery', area: sdk.TRANSCRIPT_DELIVERY_AREA, data: { render: FollowUpBadge } }
     ])
+    // Older hosts have no slot for an unsent chat.
+    if (sdk.COMPOSER_AREAS.newChat) {
+      ctx.register({ id: 'new-chat', area: sdk.COMPOSER_AREAS.newChat, data: { render: NewChatDestination } })
+    }
   }
 }

@@ -138,7 +138,19 @@ const follow = {
         queueHint: '目前執行結束後傳送', interruptHint: '中斷目前執行並立即套用你的修正'
       },
  }
+const newChat = {
+  en: { agent: 'Agent', project: 'Project' },
+  fr: { agent: 'Agent', project: 'Projet' },
+  de: { agent: 'Agent', project: 'Projekt' },
+  es: { agent: 'Agente', project: 'Proyecto' },
+  ja: { agent: 'エージェント', project: 'プロジェクト' },
+  zh: { agent: '智能体', project: '项目' },
+  'zh-hant': { agent: '代理程式', project: '專案' },
+  ru: { agent: 'Агент', project: 'Проект' },
+  ar: { agent: 'الوكيل', project: 'المشروع' }
+}
 export function words(locale) {
   const key = locale === 'zhhant' ? 'zh-hant' : locale
-  return {...(copy[key] || copy.en), noProject: noProject[key] || noProject.en, follow: follow[key] || follow.en}
+  return {...(copy[key] || copy.en), noProject: noProject[key] || noProject.en, follow: follow[key] || follow.en,
+    newChat: newChat[key] || newChat.en}
 }
