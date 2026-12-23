@@ -307,9 +307,25 @@ var follow = {
     interruptHint: "\u4E2D\u65B7\u76EE\u524D\u57F7\u884C\u4E26\u7ACB\u5373\u5957\u7528\u4F60\u7684\u4FEE\u6B63"
   }
 };
+var newChat = {
+  en: { agent: "Agent", project: "Project" },
+  fr: { agent: "Agent", project: "Projet" },
+  de: { agent: "Agent", project: "Projekt" },
+  es: { agent: "Agente", project: "Proyecto" },
+  ja: { agent: "\u30A8\u30FC\u30B8\u30A7\u30F3\u30C8", project: "\u30D7\u30ED\u30B8\u30A7\u30AF\u30C8" },
+  zh: { agent: "\u667A\u80FD\u4F53", project: "\u9879\u76EE" },
+  "zh-hant": { agent: "\u4EE3\u7406\u7A0B\u5F0F", project: "\u5C08\u6848" },
+  ru: { agent: "\u0410\u0433\u0435\u043D\u0442", project: "\u041F\u0440\u043E\u0435\u043A\u0442" },
+  ar: { agent: "\u0627\u0644\u0648\u0643\u064A\u0644", project: "\u0627\u0644\u0645\u0634\u0631\u0648\u0639" }
+};
 function words(locale) {
   const key = locale === "zhhant" ? "zh-hant" : locale;
-  return { ...copy[key] || copy.en, noProject: noProject[key] || noProject.en, follow: follow[key] || follow.en };
+  return {
+    ...copy[key] || copy.en,
+    noProject: noProject[key] || noProject.en,
+    follow: follow[key] || follow.en,
+    newChat: newChat[key] || newChat.en
+  };
 }
 
 // src/split.tsx
@@ -725,6 +741,121 @@ function FollowUpBadge({ followUp: mode, applied, pending }) {
   ] });
 }
 
+// src/new-chat.tsx
+import { Fragment as Fragment2 } from "react";
+const {
+  AgentOrb: AgentOrb2,
+  Button: Button3,
+  Codicon: Codicon2,
+  DropdownMenu,
+  DropdownMenuCheckboxItem: DropdownMenuCheckboxItem2,
+  DropdownMenuContent,
+  DropdownMenuGroup: DropdownMenuGroup2,
+  DropdownMenuSeparator: DropdownMenuSeparator2,
+  DropdownMenuTrigger,
+  icons: icons3,
+  useI18n: useI18n3
+} = sdk;
+import { jsx as jsx4, jsxs as jsxs4 } from "react/jsx-runtime";
+function Picker({ children, disabled, icon, label, value }) {
+  return /* @__PURE__ */ jsxs4(DropdownMenu, { children: [
+    /* @__PURE__ */ jsx4(DropdownMenuTrigger, { asChild: true, children: /* @__PURE__ */ jsxs4(
+      Button3,
+      {
+        "aria-label": `${label}: ${value}`,
+        className: "min-w-0 max-w-44 shrink gap-1.5 px-2 font-normal",
+        disabled,
+        size: "sm",
+        type: "button",
+        variant: "ghost",
+        children: [
+          icon,
+          /* @__PURE__ */ jsx4("span", { className: "truncate", children: value }),
+          /* @__PURE__ */ jsx4(icons3.ChevronDown, { "aria-hidden": true, className: "size-3 shrink-0 opacity-50" })
+        ]
+      }
+    ) }),
+    /* @__PURE__ */ jsx4(DropdownMenuContent, { align: "start", className: "max-h-80 min-w-52 max-w-80 overflow-y-auto", side: "top", children })
+  ] });
+}
+var projectIcon = (project) => /* @__PURE__ */ jsx4(
+  Codicon2,
+  {
+    "aria-hidden": true,
+    className: "shrink-0",
+    name: project?.icon || "folder",
+    size: "0.875rem",
+    style: { color: project?.color ?? void 0 }
+  }
+);
+function NewChatDestination({ agents, agentId, move, pending, projectId }) {
+  const { t, locale } = useI18n3();
+  const copy2 = words(locale).newChat;
+  const agent = agents.find((item) => item.id === agentId);
+  const project = agent?.projects.find((item) => item.id === projectId);
+  const machines = Map.groupBy(agents, (item) => item.gateway);
+  const moveToAgent = (next) => {
+    if (next.id !== agentId) move(next.id, next.projects.find((item) => item.id === projectId)?.id);
+  };
+  const moveToProject = (id) => {
+    if (id !== (project?.id ?? null)) move(agentId, id);
+  };
+  if (!agent) return null;
+  return /* @__PURE__ */ jsxs4("div", { className: "flex min-w-0 items-center", "data-slot": "workflow-new-chat", children: [
+    agents.length > 1 && /* @__PURE__ */ jsx4(
+      Picker,
+      {
+        disabled: pending,
+        icon: /* @__PURE__ */ jsx4(AgentOrb2, { connectionId: agent.connectionId, profile: agent.profile, size: 16 }),
+        label: copy2.agent,
+        value: agent.label,
+        children: [...machines].map(([gateway, members], index) => /* @__PURE__ */ jsxs4(Fragment2, { children: [
+          index > 0 && /* @__PURE__ */ jsx4(DropdownMenuSeparator2, {}),
+          /* @__PURE__ */ jsx4(DropdownMenuGroup2, { "aria-label": gateway, children: members.map((item) => /* @__PURE__ */ jsxs4(
+            DropdownMenuCheckboxItem2,
+            {
+              checked: item.id === agentId,
+              disabled: !item.available,
+              onCheckedChange: () => moveToAgent(item),
+              children: [
+                /* @__PURE__ */ jsx4(AgentOrb2, { connectionId: item.connectionId, profile: item.profile, size: 16 }),
+                /* @__PURE__ */ jsx4("span", { className: "truncate", children: item.label }),
+                machines.size > 1 && item.label !== gateway && /* @__PURE__ */ jsx4("span", { className: "ms-auto shrink-0 ps-3 text-(--ui-text-tertiary)", children: gateway })
+              ]
+            },
+            item.id
+          )) })
+        ] }, gateway))
+      }
+    ),
+    agent.projects.length > 0 && /* @__PURE__ */ jsxs4(
+      Picker,
+      {
+        disabled: pending,
+        icon: projectIcon(project),
+        label: copy2.project,
+        value: project?.name ?? t.rightSidebar.noProjectTitle,
+        children: [
+          /* @__PURE__ */ jsx4(DropdownMenuCheckboxItem2, { checked: !project, onCheckedChange: () => moveToProject(null), children: t.rightSidebar.noProjectTitle }),
+          /* @__PURE__ */ jsx4(DropdownMenuSeparator2, {}),
+          agent.projects.map((item) => /* @__PURE__ */ jsxs4(
+            DropdownMenuCheckboxItem2,
+            {
+              checked: item.id === projectId,
+              onCheckedChange: () => moveToProject(item.id),
+              children: [
+                projectIcon(item),
+                /* @__PURE__ */ jsx4("span", { className: "truncate", children: item.name })
+              ]
+            },
+            item.id
+          ))
+        ]
+      }
+    )
+  ] });
+}
+
 // src/index.tsx
 var index_default = {
   id: "hermes-workflow",
@@ -739,6 +870,9 @@ var index_default = {
       { id: "actions", area: sdk.COMPOSER_AREAS.followUp, data: { render: FollowUpActions, safeQueue: true } },
       { id: "delivery", area: sdk.TRANSCRIPT_DELIVERY_AREA, data: { render: FollowUpBadge } }
     ]);
+    if (sdk.COMPOSER_AREAS.newChat) {
+      ctx.register({ id: "new-chat", area: sdk.COMPOSER_AREAS.newChat, data: { render: NewChatDestination } });
+    }
   }
 };
 export {

@@ -20,7 +20,11 @@ import { $profiles } from "@/store/profile";
 import { $sessions, $sessionsLoading, setSelectedStoredSessionId } from "@/store/session";
 import { $sessionStates, clearAllSessionStates } from "@/store/session-states";
 import { $backgroundStatusBySession } from "@/store/composer-status";
-import { COMPOSER_AREAS, type ComposerFollowUpContribution } from "@/app/chat/composer/contrib";
+import {
+  COMPOSER_AREAS,
+  type ComposerFollowUpContribution,
+  type ComposerNewChatContribution,
+} from "@/app/chat/composer/contrib";
 import { registry } from "@/contrib/registry";
 import { createPluginContext } from "@/contrib/plugin";
 import { archiveShortcut } from "@/app/chat/sidebar/sidebar-actions";
@@ -87,6 +91,43 @@ afterEach(() => {
     .reverse()
     .forEach((fn) => fn());
   window.localStorage.clear();
+});
+
+it("picks an unsent chat's agent and project, keeping a project the next agent shares", () => {
+  loadWorkflow();
+  const Destination = (registry.getArea(COMPOSER_AREAS.newChat)[0].data as ComposerNewChatContribution).render;
+  const agent = { available: true, connectionId: "local", gateway: "Mac" };
+  const shared = { id: "shared", name: "Shared" };
+  const move = vi.fn();
+  render(
+    <Destination
+      agentId="a"
+      agents={[
+        { ...agent, id: "a", label: "Ada", profile: "ada", projects: [shared, { id: "notes", name: "Notes" }] },
+        { ...agent, id: "b", label: "Bob", profile: "bob", projects: [shared] },
+        { ...agent, available: false, id: "c", label: "Cy", profile: "cy", projects: [] },
+      ]}
+      move={move}
+      pending={false}
+      projectId="shared"
+    />,
+  );
+  const pick = (button: string, item: string) => {
+    fireEvent.keyDown(screen.getByRole("button", { name: button }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: item }));
+  };
+
+  pick("Agent: Ada", "Bob");
+  pick("Project: Shared", "Notes");
+  pick("Project: Shared", "No project");
+  // Already there, and unreachable: neither moves the chat.
+  pick("Agent: Ada", "Ada");
+  pick("Agent: Ada", "Cy");
+  expect(move.mock.calls).toEqual([
+    ["b", "shared"],
+    ["a", "notes"],
+    ["a", null],
+  ]);
 });
 
 it("uses the host keycap only for the shortcuts advertised by the busy composer", () => {
