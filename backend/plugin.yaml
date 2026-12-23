@@ -1,0 +1,8 @@
+manifest_version: 1
+kind: standalone
+name: hermes-workflow
+version: 0.1.0
+description: "Tells the Chat workflow sidebar which chats are waiting on a background job."
+provides_hooks:
+  - pre_llm_call
+  - post_tool_call

@@ -1,8 +1,10 @@
 const localSources = new Set(['acp', 'cli', 'desktop', 'gui', 'local', 'tui'])
 export const lifetime = 3 * 24 * 60 * 60 * 1000
-export function group(row, now) {
+export function group(row, now, waits = false) {
   if (!localSources.has(row.source)) return undefined
-  if (row.running) return 'working'
+  // A script can outlive the turn that started it, and may never exit. It only counts as work when the
+  // agent is waiting for it.
+  if (row.running && (row.state !== 'background' || waits)) return 'working'
   return row.state !== 'needs-input' && row.lastActiveMs + lifetime <= now ? 'earlier' : 'active'
 }
 export function nextExpiry(items) {
